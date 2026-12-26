@@ -2,11 +2,11 @@
 
 An Android app that tracks prices on Amazon, Flipkart and Myntra and tells you when they drop.
 
-- **Add a product** by pasting its link, with an optional target price.
-- **Alerts** for price drops and target hits. Price rises and changes of 5% or more can be switched on too.
-- **Price history** for every product, with its lowest and highest price.
-- **Pick the price yourself** when the app can't spot it on the page.
-- **Backup and restore** your products and alerts as a file.
+- Add a product by pasting its link, with an optional target price.
+- Alerts for price drops and target hits. Price rises and changes of 5% or more can be switched on too.
+- Price history for every product, with its lowest and highest price.
+- Pick the price yourself when the app can't spot it on the page.
+- Backup and restore your products and alerts as a file.
 
 There is no account or server. The phone reads each product page itself, in the background, at the interval you choose, and everything stays on the device.
 
