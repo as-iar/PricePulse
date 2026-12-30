@@ -180,17 +180,28 @@ object Tracker {
         try { checkAllLocked(ctx) } finally { busy.value = false; checking.unlock() }
     }
 
+    private suspend fun read(ctx: Context, item: Item): Snapshot? = runCatching {
+        val (_, html) = withContext(Dispatchers.IO) { Scraper.fetch(item.url) }
+        // a hand-picked price never falls back to the parser, which may read a different price
+        val snap = if (item.anchor != null) Scraper.priceAt(html, item.anchor)?.let { Snapshot(item.title, it, null, item.image) }
+            else Scraper.parse(item.store, html)
+        // keep the page that failed to parse, for debugging markup changes (adb run-as ... cat cache/fail-*.html)
+        snap ?: null.also { File(ctx.cacheDir, "fail-${item.store}.html").writeText(html) }
+    }.onFailure { File(ctx.cacheDir, "fail-${item.store}.html").writeText(it.toString()) }.getOrNull()
+
+    /** A changed price counts only if a second read agrees. A second read back at [old] means the first was a glitch; anything else is a failed check. */
+    fun settle(old: Double, first: Snapshot, second: Snapshot?): Snapshot? =
+        second?.takeIf { it.price == first.price || it.price == old }
+
     private suspend fun checkAllLocked(ctx: Context) {
         init(ctx)
         for ((i, item) in _items.value.withIndex()) {
             if (i > 0) delay(1500) // be gentle so stores don't start blocking us
-            val snap = runCatching {
-                val (_, html) = withContext(Dispatchers.IO) { Scraper.fetch(item.url) }
-                item.anchor?.let { a -> Scraper.priceAt(html, a)?.let { Snapshot(item.title, it, null, item.image) } }
-                    ?: Scraper.parse(item.store, html)
-                    // keep the page that failed to parse, for debugging markup changes (adb run-as ... cat cache/fail-*.html)
-                    ?: null.also { File(ctx.cacheDir, "fail-${item.store}.html").writeText(html) }
-            }.onFailure { File(ctx.cacheDir, "fail-${item.store}.html").writeText(it.toString()) }.getOrNull()
+            var snap = read(ctx, item)
+            if (snap != null && snap.price != item.price) {
+                delay(5000)
+                snap = settle(item.price, snap, read(ctx, item))
+            }
             val now = System.currentTimeMillis()
             update { l ->
                 l.map { cur ->
@@ -215,6 +226,7 @@ object Tracker {
         return when {
             hitTarget && n["target"] == true -> "🎯 Target hit: ${item.title}"
             kotlin.math.abs(pct) >= 5 && n["sig"] == true -> "${if (pct < 0) "↓" else "↑"} $p% change: ${item.title}"
+            pct < 0 && pct > -1 -> null // too small to bother anyone
             pct < 0 && n["drop"] == true -> "↓ $p% drop: ${item.title}"
             pct > 0 && n["rise"] == true -> "↑ $p% increase: ${item.title}"
             else -> null

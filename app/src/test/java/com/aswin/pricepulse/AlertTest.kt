@@ -16,6 +16,20 @@ class AlertTest {
         assertEquals("↑ 0.5% increase: Whey", Tracker.alertTitle(item, 1005.0, all))
     }
 
+    @Test fun ignoresTinyDrops() {
+        assertNull(Tracker.alertTitle(item, 995.0, dropOnly))
+        assertEquals("↓ 1% drop: Whey", Tracker.alertTitle(item, 990.0, dropOnly))
+        assertEquals("🎯 Target hit: Whey", Tracker.alertTitle(item.copy(price = 901.0), 900.0, all)) // target still wins
+    }
+
+    @Test fun changeNeedsTwoMatchingReads() {
+        fun s(p: Double) = Snapshot("Whey", p, null, null)
+        assertEquals(800.0, Tracker.settle(1000.0, s(800.0), s(800.0))?.price)
+        assertEquals(1000.0, Tracker.settle(1000.0, s(800.0), s(1000.0))?.price) // glitch, old price stands
+        assertNull(Tracker.settle(1000.0, s(800.0), s(700.0)))
+        assertNull(Tracker.settle(1000.0, s(800.0), null))
+    }
+
     @Test fun respectsToggles() {
         assertEquals("↓ 11% drop: Whey", Tracker.alertTitle(item, 890.0, dropOnly))     // target off -> plain drop
         assertNull(Tracker.alertTitle(item, 1100.0, dropOnly))                          // rises silent by default

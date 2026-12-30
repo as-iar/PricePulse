@@ -56,4 +56,20 @@ class ScraperTest {
         val c = Scraper.candidates(page("1,499")).single { it.price == 1499.0 }
         assertEquals(1299.0, Scraper.priceAt(page("1,299"), c.anchor))
     }
+
+    @Test fun amazonPaiseIgnoredInBothVariants() {
+        val whole = """<title>Whey</title><div id="corePriceDisplay_x"><span class="priceToPay"><span class="a-price-whole">359</span></span></div>"""
+        val data = """<title>Whey</title><input id="twister-plus-price-data-price" value="359.95" />"""
+        assertEquals(359.0, Scraper.parse("AMAZON", whole)?.price)
+        assertEquals(359.0, Scraper.parse("AMAZON", data)?.price)
+    }
+
+    @Test fun ambiguousPickedPriceIsNotGuessed() {
+        val label = "Nike Revolution Running Shoes for Men, Size: UK "
+        val one = "<div>$label 8 ₹4,295</div>"
+        val anchor = Scraper.candidates(one).single().anchor
+        assertEquals(4295.0, Scraper.priceAt(one, anchor))
+        assertEquals(null, Scraper.priceAt("$one<div>$label 9 ₹4,895</div>", anchor)) // two sizes, same label
+        assertEquals(null, Scraper.priceAt("<div>Sold out</div>", anchor))
+    }
 }

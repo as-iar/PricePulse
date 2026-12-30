@@ -85,7 +85,9 @@ object Scraper {
         val img = Regex("""data-old-hires="(https[^"]+)""").g(h)
             ?: Regex(""""hiRes":"(https[^"]+)""").g(h)
             ?: Regex("""id="main-image"[^>]*data-a-hires="(https[^"]+)""").g(h) ?: ogImage(h)
-        return Snapshot(clean(title), price, mrp?.takeIf { it > price }, img)
+        // whole rupees everywhere: only some page variants carry paise, and mixing them looks like a price change
+        val rupees = kotlin.math.floor(price)
+        return Snapshot(clean(title), rupees, mrp?.let { kotlin.math.floor(it) }?.takeIf { it > rupees }, img)
     }
 
     private fun flipkart(h: String): Snapshot? {
@@ -116,7 +118,8 @@ object Scraper {
     /** A ₹ amount shown on the page. [anchor] is the text before it with numbers masked, so it still matches after the price changes. */
     data class Candidate(val price: Double, val context: String, val anchor: String)
 
-    // visible-text only, so prices that exist only in page JSON (client-rendered pages) won't be offered
+    // visible-text only, so prices that exist only in page JSON (client-rendered pages) won't be offered.
+    // Anchors shared by different prices (e.g. a size list) are dropped: they can't be re-found reliably.
     private fun allCandidates(h: String): List<Candidate> {
         val text = h.replace(Regex("""<(script|style)\b[\s\S]*?</\1>""", RegexOption.IGNORE_CASE), " ")
             .replace(Regex("""<[^>]+>"""), " ").replace("&nbsp;", " ").replace("&#8377;", "₹")
@@ -126,13 +129,13 @@ object Scraper {
             val before = text.substring(maxOf(0, m.range.first - 40), m.range.first)
             val after = text.substring(m.range.last + 1, minOf(text.length, m.range.last + 30))
             Candidate(p, clean("…$before ${m.value} $after…"), before.replace(Regex("""[\d,.₹]+"""), "#").takeLast(30))
-        }.toList()
+        }.groupBy { it.anchor }.values.filter { g -> g.distinctBy { it.price }.size == 1 }.map { it.first() }
     }
 
     /** Distinct prices on the page, in page order, for the user to pick from. */
     fun candidates(h: String) = allCandidates(h).distinctBy { it.price }.take(40)
 
-    /** Re-finds the price the user picked earlier. */
+    /** Re-finds the price the user picked earlier; null if it is missing or ambiguous. */
     fun priceAt(h: String, anchor: String) = allCandidates(h).firstOrNull { it.anchor == anchor }?.price
 
     private fun clean(s: String) = s
